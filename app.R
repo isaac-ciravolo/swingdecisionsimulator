@@ -4,16 +4,11 @@ library(readr)
 library(tidyr)
 library(ggplot2)
 
-# ==========================================
-# 1. GLOBAL DATA PROCESSING
-# ==========================================
 
+# GLOBAL DATA PROCESSING
 df <- read_csv("savant_data.csv", show_col_types = FALSE)
 
-# -------------------------
 # Coordinate to Zone Converter
-# -------------------------
-
 assign_statcast_zones <- function(data) {
   
   # Ensure the dataset actually has plate coordinates before running
@@ -21,14 +16,14 @@ assign_statcast_zones <- function(data) {
     return(data)
   }
   
-  # Mathematically map every pitch coordinate into Baseball Savant's 39 Attack Regions
+  # Map coords to statcast 39 zones
   data %>%
     mutate(
       px = as.numeric(plate_x),
       pz = as.numeric(plate_z),
       
       zone = case_when(
-        # ---------------- HEART (1-9) ----------------
+        # HEART (1-9)
         px >= -0.558 & px <= -0.186 & pz >= 2.722 & pz <= 3.166 ~ 1,
         px > -0.186 & px < 0.186 & pz >= 2.722 & pz <= 3.166 ~ 2,
         px >= 0.186 & px <= 0.558 & pz >= 2.722 & pz <= 3.166 ~ 3,
@@ -41,7 +36,7 @@ assign_statcast_zones <- function(data) {
         px > -0.186 & px < 0.186 & pz >= 1.833 & pz < 2.278 ~ 8,
         px >= 0.186 & px <= 0.558 & pz >= 1.833 & pz < 2.278 ~ 9,
         
-        # ---------------- SHADOW (11-19) ----------------
+        # SHADOW (11-19)
         px >= -1.108 & px < -0.558 & pz >= 3.166 & pz <= 3.833 ~ 11,
         px >= -0.558 & px <= 0.558 & pz > 3.166 & pz <= 3.833 ~ 12,
         px > 0.558 & px <= 1.108 & pz >= 3.166 & pz <= 3.833 ~ 13,
@@ -53,7 +48,7 @@ assign_statcast_zones <- function(data) {
         px >= -0.558 & px <= 0.558 & pz >= 1.166 & pz < 1.833 ~ 18,
         px > 0.558 & px <= 1.108 & pz >= 1.166 & pz < 1.833 ~ 19,
         
-        # ---------------- CHASE (21-29) ----------------
+        # CHASE (21-29)
         px >= -1.666 & px < -1.108 & pz >= 3.833 & pz <= 4.500 ~ 21,
         px >= -1.108 & px <= 1.108 & pz > 3.833 & pz <= 4.500 ~ 22,
         px > 1.108 & px <= 1.666 & pz >= 3.833 & pz <= 4.500 ~ 23,
@@ -65,7 +60,7 @@ assign_statcast_zones <- function(data) {
         px >= -1.108 & px <= 1.108 & pz >= 0.500 & pz < 1.166 ~ 28,
         px > 1.108 & px <= 1.666 & pz >= 0.500 & pz < 1.166 ~ 29,
         
-        # ---------------- WASTE (31-39) ----------------
+        # WASTE (31-39)
         px < -1.666 & pz > 4.500 ~ 31,
         px >= -1.666 & px <= 1.666 & pz > 4.500 ~ 32,
         px > 1.666 & pz > 4.500 ~ 33,
@@ -84,14 +79,10 @@ assign_statcast_zones <- function(data) {
     select(-px, -pz)
 }
 
-# Apply our new coordinate converter to force 39 zones
+# apply coord converter
 df <- assign_statcast_zones(df)
 
-
-# -------------------------
-# wOBA Function
-# -------------------------
-
+# expected wOBA Function
 expect_woba <- function(data){
   
   pitch_avgs <- data %>%
@@ -116,7 +107,7 @@ expect_woba <- function(data){
 
 df <- expect_woba(df)
 
-
+# create strike zone
 build_statcast_grid <- function() {
   
   # Helper to generate standard rectangle polygons
@@ -139,7 +130,7 @@ build_statcast_grid <- function() {
   
   zones <- list()
   
-  # Center Heart Zones (1-9)
+  # Heart (1-9)
   zones[[1]] <- make_rect(1, "Heart", -1.5, -0.5, 0.5, 1.5, -1, 1)
   zones[[2]] <- make_rect(2, "Heart", -0.5, 0.5, 0.5, 1.5, 0, 1)
   zones[[3]] <- make_rect(3, "Heart", 0.5, 1.5, 0.5, 1.5, 1, 1)
@@ -192,11 +183,7 @@ build_statcast_grid <- function() {
 
 statcast_grid <- build_statcast_grid()
 
-
-# -------------------------
-# Lookup Tables
-# -------------------------
-
+# Lookups
 avg_woba_lookup <- df %>%
   group_by(balls,strikes,stand,p_throws) %>%
   summarize(avg_woba = mean(woba_value, na.rm=TRUE), .groups="drop")
@@ -219,11 +206,8 @@ woba_by_pitch <- df %>%
   summarize(woba = mean(woba_value, na.rm=TRUE), .groups="drop") %>%
   mutate(woba = replace_na(woba,0))
 
-# -------------------------
+
 # Take probabilities
-# -------------------------
-
-
 take_probs <- df %>%
   filter(description %in% c("ball", "called_strike")) %>%
   group_by(zone) %>%
@@ -233,11 +217,7 @@ take_probs <- df %>%
     .groups="drop"
   )
 
-
-# ==========================================
 # USER INTERFACE
-# ==========================================
-
 ui <- fluidPage(
   
   titlePanel("Swing Decision Simulator"),
@@ -293,10 +273,8 @@ ui <- fluidPage(
   )
 )
 
-# ==========================================
-# 3. SERVER LOGIC
-# ==========================================
 
+# SERVER LOGIC
 server <- function(input,output,session){
   
   current_pitch <- reactiveVal(NULL)
@@ -304,10 +282,8 @@ server <- function(input,output,session){
   score <- reactiveVal(0)
   total <- reactiveVal(0)
   
-  # -------------------------
-  # Generate Pitch
-  # -------------------------
-  
+
+  # Pitch gen
   observeEvent(input$gen_pitch,{
     
     updateRadioButtons(session,"decision",selected=character(0))
@@ -375,10 +351,8 @@ server <- function(input,output,session){
     
   })
   
-  # -------------------------
-  # Pitch Display
-  # -------------------------
   
+  # Pitch Display
   output$pitch_display <- renderText({
     
     pit <- current_pitch()
@@ -392,15 +366,13 @@ server <- function(input,output,session){
     )
   })
   
-  # -------------------------
+ 
   # Strike Zone Plot
-  # -------------------------
-  
   output$zone_plot <- renderPlot({
     
     pit <- current_pitch()
     
-    # We create a labels dataframe so geom_text doesn't print 6 overlapping labels for the corner polygons
+    # label dataframe for overlapping numbers
     grid_labels <- statcast_grid %>% 
       dplyr::group_by(zone) %>% 
       dplyr::slice(1) %>% 
@@ -408,21 +380,21 @@ server <- function(input,output,session){
     
     p <- ggplot() +
       
-      # 1. Base attack zones (using geom_polygon for complex L-shapes)
+      # zones
       geom_polygon(
         data = statcast_grid,
         aes(x = x, y = y, group = zone, fill = region),
         color = "gray80", linewidth = 0.5
       ) +
       
-      # 2. Zone numbering
+      # numbering
       geom_text(
         data = grid_labels,
         aes(x = x_label, y = y_label, label = zone),
         color = "#404040", size = 5, family = "sans"
       ) +
       
-      # 3. Exact color mapping
+      # coloring
       scale_fill_manual(
         values = c(
           "Heart" = "#d3a5d8",
@@ -432,9 +404,7 @@ server <- function(input,output,session){
         )
       ) +
       
-      
-      
-      # 5. Home plate polygon
+      # home plate
       annotate(
         "polygon",
         x = c(-1.5, -1.5, 0, 1.5, 1.5),
@@ -442,7 +412,7 @@ server <- function(input,output,session){
         fill = "white", color = "gray60", linewidth = 0.5
       ) +
       
-      # Lock coordinates so squares don't distort
+      # coord lock for distortion
       coord_fixed(xlim = c(-4.8, 4.8), ylim = c(-6.0, 4.8)) +
       
       # Background and styling
@@ -454,7 +424,7 @@ server <- function(input,output,session){
         plot.margin = margin(10, 10, 10, 10)
       )
     
-    # 6. Overlay the pitch if one has been generated
+    # pitch overlay
     if (!is.null(pit)) {
       pitch_point <- grid_labels %>% dplyr::filter(zone == pit$zone)
       
@@ -468,10 +438,8 @@ server <- function(input,output,session){
     return(p)
   })
   
-  # -------------------------
-  # Decision Evaluation
-  # -------------------------
-  
+
+  # DECISION EVAL
   decision_result <- eventReactive(input$submit_decision,{
     
     pit <- current_pitch()
@@ -531,17 +499,14 @@ server <- function(input,output,session){
       grade <- "BAD DECISION"
     }
     
-    
-    
     total(total()+1)
     
     if (decision == "yes") {
-      # If they swing, reset count to 0-0. No simulation needed.
+      # swing assumes hit so reset count
       new_balls <- 0
       new_strikes <- 0
       
     } else {
-      
       if (ball_rate == 0 && strike_rate == 0) {
         simulated_call <- "ball" 
       } else if (grade == "GOOD DECISION"){
@@ -549,8 +514,7 @@ server <- function(input,output,session){
       } else {
         simulated_call <- "strike"
       }
-      
-      
+       
       if (simulated_call == "ball") {
         new_balls <- pit$balls + 1
         new_strikes <- pit$strikes
@@ -558,7 +522,6 @@ server <- function(input,output,session){
         new_balls <- pit$balls
         new_strikes <- pit$strikes + 1
       }
-      
       
       if (new_balls == 4 || new_strikes == 3) {
         new_balls <- 0
@@ -575,9 +538,7 @@ server <- function(input,output,session){
       ev_take=ev_take,
       ball_count=new_balls,
       strike_count=new_strikes
-      
     )
-    
   })
   
   output$result_display <- renderText({
@@ -594,10 +555,7 @@ server <- function(input,output,session){
     )
   })
   
-  # -------------------------
-  # Score Display
-  # -------------------------
-  
+  # SCORE DISPLAY
   output$score_display <- renderText({
     
     if(total()==0) return("No decisions yet.")
