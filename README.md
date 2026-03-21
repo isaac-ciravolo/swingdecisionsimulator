@@ -13,7 +13,7 @@ In modern baseball, the result of a swing (hit or out) is secondary to the quali
 
 The app calculates the Expected Value of both choices based on the count, handedness matchup, and the pitch's location within the four Statcast Attack Zones (Heart, Shadow, Chase, Waste).
 
-You can read the full breakdown of the math and methodology in my accompanying blog post: 
+You can read the full breakdown of the math and methodology in my accompanying[ blog post: ]([url](https://medium.com/@isaac.ciravolo/to-swing-or-not-to-swing-a-shiny-app-plate-discipline-simulator-f1701a136a4c?postPublishedType=repub))
 
 ## ✨ Features
 
