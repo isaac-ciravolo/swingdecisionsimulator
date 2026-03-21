@@ -489,6 +489,13 @@ server <- function(input,output,session){
     ev_take <- ball_rate*ball_val + strike_rate*strike_val
     
     ev_swing <- pit$woba
+
+    # if count has 2 strikes and pitch is a strike, ev_take is 0 because at bat is over
+    if (strike_count == 2){
+      if (strike_rate == 1){
+        ev_take <- 0
+      }
+    }
     
     correct <- ev_swing > ev_take
     
