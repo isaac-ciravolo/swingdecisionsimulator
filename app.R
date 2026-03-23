@@ -468,8 +468,8 @@ server <- function(input,output,session){
     }
     
     
-    ball_count <- pit$balls
-    strike_count <- pit$strikes
+    ball_count <- pit$balls + 1
+    strike_count <- pit$strikes + 1
     
     ball_value <- avg_woba_lookup %>%
       filter(balls==ball_count,
