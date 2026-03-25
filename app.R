@@ -207,10 +207,22 @@ woba_by_pitch <- df %>%
   mutate(woba = replace_na(woba,0))
 
 
-# Take probabilities
-take_probs <- df %>%
+### Take probabilities
+
+#if heart->strike, shadow->50/50, chase & waste ->ball
+rigid_take_probs <- df %>%
   filter(description %in% c("ball", "called_strike")) %>%
   group_by(zone) %>%
+  summarize(
+    ball_rate = mean(description == "ball", na.rm=TRUE),
+    strike_rate = mean(description == "called_strike", na.rm=TRUE),
+    .groups="drop"
+  )
+
+#takes into account overall umpire tendencies over the past year.
+empirical_take_probs <- df %>%
+  filter(description %in% c("ball", "called_strike")) %>%
+  group_by(zone, balls, strikes, stand) %>%
   summarize(
     ball_rate = mean(description == "ball", na.rm=TRUE),
     strike_rate = mean(description == "called_strike", na.rm=TRUE),
@@ -233,6 +245,8 @@ ui <- fluidPage(
       
       radioButtons("hit_hand","Batter Hand",c("R","L")),
       radioButtons("pitch_hand","Pitcher Hand",c("R","L")),
+      
+      radioButtons("zone_type", "Umpire Zone Type", c("Rigid", "Empirical")),
       
       hr(),
       
@@ -282,7 +296,7 @@ server <- function(input,output,session){
   score <- reactiveVal(0)
   total <- reactiveVal(0)
   
-
+  
   # Pitch gen
   observeEvent(input$gen_pitch,{
     
@@ -366,7 +380,7 @@ server <- function(input,output,session){
     )
   })
   
- 
+  
   # Strike Zone Plot
   output$zone_plot <- renderPlot({
     
@@ -438,7 +452,21 @@ server <- function(input,output,session){
     return(p)
   })
   
-
+  # check if ball number is allowed number
+  observeEvent(input$balls, {
+    if (is.na(input$balls)) return() # Ignores if they delete the number to type a new one
+    if (input$balls > 3) updateNumericInput(session, "balls", value = 3)
+    if (input$balls < 0) updateNumericInput(session, "balls", value = 0)
+  })
+  
+  # check if strike number is allowed number
+  observeEvent(input$strikes, {
+    if (is.na(input$strikes)) return()
+    if (input$strikes > 2) updateNumericInput(session, "strikes", value = 2)
+    if (input$strikes < 0) updateNumericInput(session, "strikes", value = 0)
+  })
+  
+  
   # DECISION EVAL
   decision_result <- eventReactive(input$submit_decision,{
     
@@ -448,8 +476,21 @@ server <- function(input,output,session){
     
     decision <- input$decision
     
-    zone_probs <- take_probs %>%
-      filter(zone==pit$zone)
+    #switch for empirical vs rigid
+    if (input$zone_type == "Empirical") {
+      zone_probs <- empirical_take_probs %>%
+        filter(zone == pit$zone, 
+               balls == pit$balls, 
+               strikes == pit$strikes, 
+               stand == pit$hit_hand)
+      
+      if (nrow(zone_probs) == 0) {
+        zone_probs <- rigid_take_probs %>% filter(zone == pit$zone)
+      }
+      
+    } else {
+      zone_probs <- rigid_take_probs %>% filter(zone == pit$zone)
+    }
     
     if(nrow(zone_probs)==0){
       if (pit$zone == "heart"){
@@ -462,14 +503,15 @@ server <- function(input,output,session){
         ball_rate <- 1
         strike_rate <- 0
       } 
+      
     } else {
       ball_rate <- zone_probs$ball_rate
       strike_rate <- zone_probs$strike_rate
     }
     
     
-    ball_count <- pit$balls + 1
-    strike_count <- pit$strikes + 1
+    ball_count <- pit$balls
+    strike_count <- pit$strikes
     
     ball_value <- avg_woba_lookup %>%
       filter(balls==ball_count,
@@ -489,8 +531,7 @@ server <- function(input,output,session){
     ev_take <- ball_rate*ball_val + strike_rate*strike_val
     
     ev_swing <- pit$woba
-
-    # if count has 2 strikes and pitch is a strike, ev_take is 0 because at bat is over
+    
     if (strike_count == 2){
       if (strike_rate == 1){
         ev_take <- 0
@@ -521,7 +562,7 @@ server <- function(input,output,session){
       } else {
         simulated_call <- "strike"
       }
-       
+      
       if (simulated_call == "ball") {
         new_balls <- pit$balls + 1
         new_strikes <- pit$strikes
